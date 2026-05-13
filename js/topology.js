@@ -7,9 +7,11 @@ const TopologyView = (() => {
     let svg, g, simulation;
     let nodes = [], edges = [];
     let nodeElements, edgeElements, labelElements, sublabelElements;
+    let hullGroup, hullLabelGroup;
     let zoom;
     let selectedNodeId = null;
     let width, height;
+    let networkDataRef = null;
 
     // --- Device Icon SVG Paths ---
     const DEVICE_ICONS = {
@@ -45,6 +47,7 @@ const TopologyView = (() => {
      * @param {object} data - networkData
      */
     function init(containerId, data) {
+        networkDataRef = data;
         svg = d3.select(`#${containerId}`);
         const container = svg.node().parentElement;
         width = container.clientWidth;
@@ -83,6 +86,10 @@ const TopologyView = (() => {
         const feMerge = glowFilter.append('feMerge');
         feMerge.append('feMergeNode').attr('in', 'coloredBlur');
         feMerge.append('feMergeNode').attr('in', 'SourceGraphic');
+
+        // --- L3 Group Hull Layer (behind edges and nodes) ---
+        hullGroup = g.append('g').attr('class', 'l3-hulls');
+        hullLabelGroup = g.append('g').attr('class', 'l3-hull-labels');
 
         // Draw edges
         edgeElements = g.append('g')
@@ -229,6 +236,122 @@ const TopologyView = (() => {
             .attr('fill-opacity', 0.2);
     }
 
+    // --- L3 Group Hull Drawing ---
+    function updateHulls() {
+        if (!networkDataRef || !networkDataRef.l3Groups) return;
+
+        const hullData = [];
+
+        networkDataRef.l3Groups.forEach(group => {
+            // Collect positions of member device nodes
+            const memberPositions = [];
+            group.members.forEach(memberId => {
+                const node = nodes.find(n => n.id === memberId);
+                if (node && node.x !== undefined && node.y !== undefined) {
+                    // Add multiple points around the node for better hull shape
+                    const pad = 50;
+                    memberPositions.push([node.x - pad, node.y - pad]);
+                    memberPositions.push([node.x + pad, node.y - pad]);
+                    memberPositions.push([node.x + pad, node.y + pad]);
+                    memberPositions.push([node.x - pad, node.y + pad]);
+                }
+            });
+
+            if (memberPositions.length >= 6) { // Need at least 3 nodes (3*4 = 12 points, but hull needs >= 3)
+                const hull = d3.polygonHull(memberPositions);
+                if (hull) {
+                    hullData.push({
+                        id: group.id,
+                        name: group.name,
+                        type: group.type,
+                        color: group.color,
+                        hull: hull,
+                        centroid: d3.polygonCentroid(hull),
+                        // Find topmost-leftmost point for label
+                        labelPos: hull.reduce((best, p) => p[1] < best[1] ? p : best, hull[0])
+                    });
+                }
+            } else if (memberPositions.length >= 4) {
+                // Single node - draw a rounded rect
+                const hull = d3.polygonHull(memberPositions);
+                if (hull) {
+                    hullData.push({
+                        id: group.id,
+                        name: group.name,
+                        type: group.type,
+                        color: group.color,
+                        hull: hull,
+                        centroid: d3.polygonCentroid(hull),
+                        labelPos: hull.reduce((best, p) => p[1] < best[1] ? p : best, hull[0])
+                    });
+                }
+            }
+        });
+
+        // Draw hulls
+        const hulls = hullGroup.selectAll('.l3-hull')
+            .data(hullData, d => d.id);
+
+        hulls.enter()
+            .append('path')
+            .attr('class', 'l3-hull')
+            .merge(hulls)
+            .attr('d', d => {
+                return roundedHullPath(d.hull, 20);
+            })
+            .attr('fill', d => d.color)
+            .attr('stroke', d => d.color);
+
+        hulls.exit().remove();
+
+        // Draw hull labels
+        const labels = hullLabelGroup.selectAll('.l3-hull-label')
+            .data(hullData, d => d.id);
+
+        const labelsEnter = labels.enter()
+            .append('g')
+            .attr('class', 'l3-hull-label');
+
+        labelsEnter.append('rect').attr('class', 'l3-hull-label-bg');
+        labelsEnter.append('text').attr('class', 'l3-hull-label-text');
+
+        const labelsMerge = labelsEnter.merge(labels);
+
+        labelsMerge.attr('transform', d => {
+            return `translate(${d.labelPos[0]}, ${d.labelPos[1] - 12})`;
+        });
+
+        labelsMerge.select('.l3-hull-label-text')
+            .text(d => `${d.type}: ${d.name}`)
+            .attr('fill', d => d.color);
+
+        labelsMerge.select('.l3-hull-label-bg')
+            .each(function(d) {
+                const textEl = d3.select(this.parentNode).select('.l3-hull-label-text').node();
+                if (textEl) {
+                    const bbox = textEl.getBBox();
+                    d3.select(this)
+                        .attr('x', bbox.x - 6)
+                        .attr('y', bbox.y - 3)
+                        .attr('width', bbox.width + 12)
+                        .attr('height', bbox.height + 6)
+                        .attr('rx', 4);
+                }
+            });
+
+        labels.exit().remove();
+    }
+
+    /**
+     * Generate a rounded hull path from hull points
+     */
+    function roundedHullPath(hull, padding) {
+        if (!hull || hull.length < 3) return '';
+
+        const line = d3.line().curve(d3.curveCatmullRomClosed.alpha(0.8));
+        return line(hull);
+    }
+
     function ticked() {
         edgeElements
             .attr('x1', d => d.source.x)
@@ -238,6 +361,9 @@ const TopologyView = (() => {
 
         nodeElements
             .attr('transform', d => `translate(${d.x},${d.y})`);
+
+        // Update L3 group hulls every tick
+        updateHulls();
     }
 
     // --- Drag handlers ---
@@ -282,14 +408,65 @@ const TopologyView = (() => {
                 return srcId !== d.id && tgtId !== d.id;
             });
 
+        // Highlight routing next-hops if device has routes
+        if (d.nodeType === 'device') {
+            highlightRoutes(d);
+        }
+
         // Show side panel
         App.showSidePanel(d);
     }
 
+    /**
+     * ルーティングテーブルに基づくネクストホップ経路のハイライト
+     */
+    function highlightRoutes(deviceNode) {
+        if (!deviceNode.data.routes || deviceNode.data.routes.length === 0) return;
+        if (!networkDataRef) return;
+
+        // Find next-hop device IDs from routing table
+        const nextHopDeviceIds = new Set();
+
+        deviceNode.data.routes.forEach(route => {
+            if (!route.nextHop || route.nextHop === 'Connected') return;
+
+            // Find which device has this next-hop IP
+            networkDataRef.devices.forEach(dev => {
+                dev.interfaces.forEach(iface => {
+                    if (iface.ip === route.nextHop) {
+                        nextHopDeviceIds.add(dev.id);
+                    }
+                });
+            });
+        });
+
+        if (nextHopDeviceIds.size === 0) return;
+
+        // Highlight edges leading to next-hop devices (mark with route-highlight)
+        edgeElements
+            .classed('route-highlight', e => {
+                const srcId = typeof e.source === 'object' ? e.source.id : e.source;
+                const tgtId = typeof e.target === 'object' ? e.target.id : e.target;
+                // Edge connects selected device to a next-hop device
+                return (srcId === deviceNode.id && nextHopDeviceIds.has(tgtId)) ||
+                       (tgtId === deviceNode.id && nextHopDeviceIds.has(srcId));
+            });
+
+        // Also un-dim the next-hop nodes
+        nodeElements
+            .classed('dimmed', n => {
+                if (n.id === deviceNode.id) return false;
+                if (isConnected(deviceNode.id, n.id)) return false;
+                if (nextHopDeviceIds.has(n.id)) return false;
+                return true;
+            })
+            .classed('route-target', n => nextHopDeviceIds.has(n.id));
+    }
+
     function deselectAll() {
         selectedNodeId = null;
-        nodeElements.classed('selected', false).classed('dimmed', false);
-        edgeElements.classed('highlighted', false).classed('dimmed', false);
+        nodeElements.classed('selected', false).classed('dimmed', false).classed('route-target', false);
+        edgeElements.classed('highlighted', false).classed('dimmed', false).classed('route-highlight', false);
         App.hideSidePanel();
     }
 
@@ -314,6 +491,14 @@ const TopologyView = (() => {
             d.data.interfaces.forEach(iface => {
                 html += `<div class="tooltip__row"><span class="tooltip__key">${iface.name}:</span><span class="tooltip__value">${iface.ip}</span></div>`;
             });
+            // Show L3 group membership
+            if (networkDataRef && networkDataRef.l3Groups) {
+                networkDataRef.l3Groups.forEach(group => {
+                    if (group.members.includes(d.data.id)) {
+                        html += `<div class="tooltip__row"><span class="tooltip__key">${group.type}:</span><span class="tooltip__value">${group.name}</span></div>`;
+                    }
+                });
+            }
         } else {
             html += `<div class="tooltip__row"><span class="tooltip__key">ネットワーク:</span><span class="tooltip__value">${d.data.network}</span></div>`;
             html += `<div class="tooltip__row"><span class="tooltip__key">タイプ:</span><span class="tooltip__value">${d.data.type}</span></div>`;
@@ -405,6 +590,15 @@ const TopologyView = (() => {
     }
 
     /**
+     * 外部からノードIDを指定して選択状態にする（フォーカスなし）
+     * @param {string} nodeId
+     */
+    function selectNodeById(nodeId) {
+        const node = nodes.find(n => n.id === nodeId);
+        if (node) selectNode(node);
+    }
+
+    /**
      * 検索クエリにマッチするノードを返す
      * @param {string} query
      * @returns {Array}
@@ -445,6 +639,7 @@ const TopologyView = (() => {
         zoomOut,
         fitView,
         focusNode,
+        selectNodeById,
         searchNodes,
         resize,
         deselectAll

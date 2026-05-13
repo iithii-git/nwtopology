@@ -22,6 +22,28 @@ const networkData = {
     },
 
     // ==========================================
+    // 1.5. L3論理グループ定義
+    // ==========================================
+    l3Groups: [
+        {
+            id: "vrf-main",
+            name: "VRF-Main",
+            type: "VRF",
+            color: "#3b82f6",
+            description: "メインVRF - 社内ネットワーク",
+            members: ["RT01", "SW01", "SW02", "SV01"]
+        },
+        {
+            id: "dmz-zone",
+            name: "DMZ Zone",
+            type: "Zone",
+            color: "#ef4444",
+            description: "外部接続ゾーン",
+            members: ["FW01"]
+        }
+    ],
+
+    // ==========================================
     // 2. VLAN・セグメントごとのIP管理台帳
     // ==========================================
     segments: [
@@ -102,6 +124,28 @@ const networkData = {
             routes: [
                 { destination: "0.0.0.0/0", nextHop: "203.0.113.254" },
                 { destination: "10.0.0.0/8", nextHop: "10.255.255.1" }
+            ],
+            acl: [
+                {
+                    name: "OUTSIDE-IN",
+                    direction: "inbound",
+                    interface: "eth1",
+                    rules: [
+                        { seq: 10, action: "permit", protocol: "tcp", src: "any", dst: "10.0.10.10/32", dstPort: "443", description: "HTTPS to Web Server" },
+                        { seq: 20, action: "permit", protocol: "tcp", src: "any", dst: "10.0.10.10/32", dstPort: "80", description: "HTTP to Web Server" },
+                        { seq: 30, action: "permit", protocol: "icmp", src: "any", dst: "any", dstPort: "-", description: "Allow ICMP" },
+                        { seq: 100, action: "deny", protocol: "ip", src: "any", dst: "any", dstPort: "-", description: "Deny all other" }
+                    ]
+                },
+                {
+                    name: "INSIDE-OUT",
+                    direction: "outbound",
+                    interface: "eth0",
+                    rules: [
+                        { seq: 10, action: "permit", protocol: "ip", src: "10.0.0.0/8", dst: "any", dstPort: "-", description: "Allow internal to outside" },
+                        { seq: 100, action: "deny", protocol: "ip", src: "any", dst: "any", dstPort: "-", description: "Deny all other" }
+                    ]
+                }
             ]
         },
         {

@@ -844,6 +844,10 @@ html, body {
     border-radius: 2px;
 }
 
+.legend__swatch--hull {
+    border-radius: 3px;
+}
+
 /* --- Search Results Dropdown --- */
 .search-results {
     position: absolute;
@@ -975,4 +979,221 @@ html, body {
     border-radius: 50%;
     background: var(--accent-green);
     animation: pulse 2s ease-in-out infinite;
+}
+
+/* ==========================================
+   Phase 2 - L3 Group Hull Styles
+   ========================================== */
+.l3-hull {
+    fill-opacity: 0.06;
+    stroke-width: 1.5;
+    stroke-dasharray: 8, 4;
+    stroke-opacity: 0.4;
+    pointer-events: none;
+    transition: fill-opacity var(--transition-base), stroke-opacity var(--transition-base);
+}
+
+.l3-hull:hover {
+    fill-opacity: 0.12;
+    stroke-opacity: 0.6;
+}
+
+.l3-hull-label {
+    pointer-events: none;
+}
+
+.l3-hull-label-bg {
+    fill: var(--bg-primary);
+    fill-opacity: 0.75;
+}
+
+.l3-hull-label-text {
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
+/* ==========================================
+   Phase 2 - Route Highlight Styles
+   ========================================== */
+.edge-line.route-highlight {
+    stroke: var(--accent-orange);
+    stroke-width: 3;
+    stroke-opacity: 0.9;
+    stroke-dasharray: 8, 3;
+    filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.5));
+    animation: routePulse 1.5s ease-in-out infinite;
+}
+
+.node-group.route-target .device-shape {
+    stroke: var(--accent-orange);
+    stroke-width: 2.5;
+    filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.4));
+}
+
+@keyframes routePulse {
+    0%, 100% { stroke-opacity: 0.9; }
+    50% { stroke-opacity: 0.5; }
+}
+
+.route-nexthop-link {
+    color: var(--accent-cyan) !important;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-style: dotted;
+    text-underline-offset: 2px;
+    transition: color var(--transition-fast);
+}
+
+.route-nexthop-link:hover {
+    color: var(--accent-blue) !important;
+}
+
+/* ==========================================
+   Phase 2 - ACL Table Styles
+   ========================================== */
+.acl-group {
+    background: var(--bg-primary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-sm);
+    padding: 12px;
+    margin-bottom: 10px;
+}
+
+.acl-group__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.acl-group__name {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-accent);
+}
+
+.badge-direction {
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+}
+
+.badge-direction--inbound {
+    background: rgba(59, 130, 246, 0.15);
+    color: #60a5fa;
+}
+
+.badge-direction--outbound {
+    background: rgba(34, 211, 238, 0.15);
+    color: #22d3ee;
+}
+
+.acl-group__iface {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+}
+
+.acl-group__iface code {
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+}
+
+.acl-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+}
+
+.acl-table th {
+    text-align: left;
+    padding: 5px 6px;
+    color: var(--text-muted);
+    font-weight: 600;
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid var(--border-primary);
+}
+
+.acl-table td {
+    padding: 4px 6px;
+    color: var(--text-primary);
+    border-bottom: 1px solid rgba(100, 116, 139, 0.06);
+    white-space: nowrap;
+}
+
+.acl-table td.mono {
+    font-family: var(--font-mono);
+    font-size: 10px;
+}
+
+.acl-action-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+}
+
+.acl-action-badge--permit {
+    background: rgba(16, 185, 129, 0.15);
+    color: #34d399;
+}
+
+.acl-action-badge--deny {
+    background: rgba(239, 68, 68, 0.15);
+    color: #f87171;
+}
+
+tr.acl-deny {
+    background: rgba(239, 68, 68, 0.04);
+}
+
+/* ==========================================
+   Phase 2 - Data Table Row Highlight
+   ========================================== */
+@keyframes rowHighlight {
+    0% { background: rgba(59, 130, 246, 0.3); }
+    30% { background: rgba(59, 130, 246, 0.2); }
+    100% { background: transparent; }
+}
+
+.data-table-row-highlight {
+    background: rgba(59, 130, 246, 0.2) !important;
+    animation: rowHighlight 4s ease-out forwards;
+    outline: 1px solid rgba(59, 130, 246, 0.4);
+    outline-offset: -1px;
+}
+
+/* ==========================================
+   Phase 2 - Detail Panel Navigation Button
+   ========================================== */
+.detail-nav-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    padding: 10px 16px;
+    border: 1px solid var(--border-primary);
+    background: var(--bg-primary);
+    color: var(--text-accent);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: all var(--transition-base);
+}
+
+.detail-nav-btn:hover {
+    background: var(--accent-blue);
+    color: white;
+    border-color: var(--accent-blue);
+    box-shadow: 0 2px 12px var(--accent-blue-glow);
 }

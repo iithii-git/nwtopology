@@ -106,6 +106,17 @@ const App = (() => {
         setTimeout(() => TopologyView.focusNode(nodeId), 100);
     }
 
+    /**
+     * トポロジノードからデータビューの該当行にナビゲート
+     * @param {string} nodeId - デバイスIDまたはセグメントID
+     */
+    function navigateToDataView(nodeId) {
+        switchTab('data');
+        setTimeout(() => {
+            DataView.highlightRow(nodeId);
+        }, 150);
+    }
+
     function showSidePanel(nodeData) {
         const panel = document.getElementById('side-panel');
         const title = document.getElementById('side-panel-title');
@@ -125,6 +136,7 @@ const App = (() => {
         let html = '';
 
         if (d.nodeType === 'device') {
+            // --- Basic Info ---
             html += `<div class="detail-section">
                 <div class="detail-section__title">基本情報</div>
                 <div class="detail-row"><span class="detail-row__key">ID</span><span class="detail-row__value">${d.data.id}</span></div>
@@ -132,6 +144,23 @@ const App = (() => {
                 <div class="detail-row"><span class="detail-row__key">ロケーション</span><span class="detail-row__value">${d.data.location}</span></div>
             </div>`;
 
+            // --- L3 Group membership ---
+            if (networkData.l3Groups) {
+                const groups = networkData.l3Groups.filter(g => g.members.includes(d.data.id));
+                if (groups.length > 0) {
+                    html += `<div class="detail-section">
+                        <div class="detail-section__title">所属グループ</div>`;
+                    groups.forEach(group => {
+                        html += `<div class="detail-row">
+                            <span class="detail-row__key">${group.type}</span>
+                            <span class="detail-row__value"><span class="detail-badge" style="background:${group.color}22;color:${group.color}">${group.name}</span></span>
+                        </div>`;
+                    });
+                    html += '</div>';
+                }
+            }
+
+            // --- Interfaces ---
             html += `<div class="detail-section">
                 <div class="detail-section__title">インターフェース</div>`;
             d.data.interfaces.forEach(iface => {
@@ -145,16 +174,68 @@ const App = (() => {
             });
             html += '</div>';
 
+            // --- Routing Table ---
             if (d.data.routes && d.data.routes.length > 0) {
                 html += `<div class="detail-section">
                     <div class="detail-section__title">ルーティングテーブル</div>
                     <table class="route-table"><thead><tr><th>宛先</th><th>ネクストホップ</th></tr></thead><tbody>`;
                 d.data.routes.forEach(r => {
-                    html += `<tr><td>${r.destination}</td><td>${r.nextHop}</td></tr>`;
+                    // Find the device that owns the next-hop IP for clickable interaction
+                    let nhDeviceId = null;
+                    if (r.nextHop && r.nextHop !== 'Connected') {
+                        networkData.devices.forEach(dev => {
+                            dev.interfaces.forEach(iface => {
+                                if (iface.ip === r.nextHop) nhDeviceId = dev.id;
+                            });
+                        });
+                    }
+                    const nhClass = nhDeviceId ? 'route-nexthop-link' : '';
+                    const nhOnclick = nhDeviceId ? `onclick="App.navigateToTopologyNode('${nhDeviceId}')"` : '';
+                    html += `<tr><td>${r.destination}</td><td class="${nhClass}" ${nhOnclick}>${r.nextHop}</td></tr>`;
                 });
                 html += '</tbody></table></div>';
             }
+
+            // --- ACL ---
+            if (d.data.acl && d.data.acl.length > 0) {
+                html += `<div class="detail-section">
+                    <div class="detail-section__title">アクセス制御リスト (ACL)</div>`;
+                d.data.acl.forEach(aclGroup => {
+                    html += `<div class="acl-group">
+                        <div class="acl-group__header">
+                            <span class="acl-group__name">${aclGroup.name}</span>
+                            <span class="acl-group__dir badge-direction badge-direction--${aclGroup.direction}">${aclGroup.direction === 'inbound' ? '⬇ Inbound' : '⬆ Outbound'}</span>
+                        </div>
+                        <div class="acl-group__iface">IF: <code>${aclGroup.interface}</code></div>
+                        <table class="acl-table">
+                            <thead><tr><th>#</th><th>Action</th><th>Proto</th><th>Src</th><th>Dst</th><th>Port</th></tr></thead>
+                            <tbody>`;
+                    aclGroup.rules.forEach(rule => {
+                        const actionClass = rule.action === 'permit' ? 'acl-permit' : 'acl-deny';
+                        html += `<tr class="${actionClass}">
+                            <td>${rule.seq}</td>
+                            <td><span class="acl-action-badge acl-action-badge--${rule.action}">${rule.action.toUpperCase()}</span></td>
+                            <td>${rule.protocol}</td>
+                            <td class="mono">${rule.src}</td>
+                            <td class="mono">${rule.dst}</td>
+                            <td>${rule.dstPort || '-'}</td>
+                        </tr>`;
+                    });
+                    html += `</tbody></table></div>`;
+                });
+                html += '</div>';
+            }
+
+            // --- Navigate to Data View button ---
+            html += `<div class="detail-section">
+                <button class="detail-nav-btn" onclick="App.navigateToDataView('${d.data.id}')">
+                    <svg viewBox="0 0 24 24" width="14" height="14" style="fill:currentColor;vertical-align:-2px;margin-right:4px"><path d="M3 3h18v2H3V3zm0 4h12v2H3V7zm0 4h18v2H3v-2zm0 4h12v2H3v-2zm0 4h18v2H3v-2z"/></svg>
+                    データビューで表示
+                </button>
+            </div>`;
+
         } else {
+            // --- Segment Info ---
             html += `<div class="detail-section">
                 <div class="detail-section__title">セグメント情報</div>
                 <div class="detail-row"><span class="detail-row__key">ネットワーク</span><span class="detail-row__value">${d.data.network}</span></div>
@@ -176,7 +257,7 @@ const App = (() => {
             if (connected.length > 0) {
                 html += `<div class="detail-section"><div class="detail-section__title">接続機器</div>`;
                 connected.forEach(c => {
-                    html += `<div class="interface-card">
+                    html += `<div class="interface-card" onclick="App.navigateToTopologyNode('${c.device.id}')" style="cursor:pointer">
                         <div class="interface-card__name">${c.device.name} (${c.device.id})</div>
                         <div class="interface-card__detail"><span>IF:</span><code>${c.iface.name}</code></div>
                         <div class="interface-card__detail"><span>IP:</span><code>${c.iface.ip}</code></div>
@@ -184,6 +265,14 @@ const App = (() => {
                 });
                 html += '</div>';
             }
+
+            // --- Navigate to Data View button ---
+            html += `<div class="detail-section">
+                <button class="detail-nav-btn" onclick="App.navigateToDataView('seg-${d.data.network}')">
+                    <svg viewBox="0 0 24 24" width="14" height="14" style="fill:currentColor;vertical-align:-2px;margin-right:4px"><path d="M3 3h18v2H3V3zm0 4h12v2H3V7zm0 4h18v2H3v-2zm0 4h12v2H3v-2zm0 4h18v2H3v-2z"/></svg>
+                    データビューで表示
+                </button>
+            </div>`;
         }
 
         return html;
@@ -193,10 +282,11 @@ const App = (() => {
         const devCount = networkData.devices.length;
         const segCount = networkData.segments.length;
         const linkCount = networkData.links.length;
-        document.getElementById('status-info').textContent = `機器: ${devCount} | セグメント: ${segCount} | リンク: ${linkCount}`;
+        const groupCount = networkData.l3Groups ? networkData.l3Groups.length : 0;
+        document.getElementById('status-info').textContent = `機器: ${devCount} | セグメント: ${segCount} | リンク: ${linkCount} | L3グループ: ${groupCount}`;
     }
 
-    return { init, switchTab, showSidePanel, hideSidePanel, navigateToTopologyNode };
+    return { init, switchTab, showSidePanel, hideSidePanel, navigateToTopologyNode, navigateToDataView };
 })();
 
 // Start the application
