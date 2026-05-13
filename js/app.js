@@ -63,6 +63,9 @@ const App = (() => {
 
         // Update status bar
         updateStatusBar();
+
+        // Initialize simulation (Phase 3)
+        initSimulation();
     }
 
     function switchTab(view) {
@@ -284,6 +287,113 @@ const App = (() => {
         const linkCount = networkData.links.length;
         const groupCount = networkData.l3Groups ? networkData.l3Groups.length : 0;
         document.getElementById('status-info').textContent = `機器: ${devCount} | セグメント: ${segCount} | リンク: ${linkCount} | L3グループ: ${groupCount}`;
+    }
+
+    // --- Phase 3: Simulation UI ---
+
+    function initSimulation() {
+        Traceroute.init(networkData);
+
+        // Populate source/destination selects
+        const ips = Traceroute.getIpList();
+        const srcSelect = document.getElementById('sim-source');
+        const dstSelect = document.getElementById('sim-dest');
+
+        ips.forEach(item => {
+            const optSrc = document.createElement('option');
+            optSrc.value = item.ip;
+            optSrc.textContent = `${item.ip} (${item.deviceName} - ${item.ifaceName})`;
+            srcSelect.appendChild(optSrc);
+
+            const optDst = document.createElement('option');
+            optDst.value = item.ip;
+            optDst.textContent = `${item.ip} (${item.deviceName} - ${item.ifaceName})`;
+            dstSelect.appendChild(optDst);
+        });
+
+        // Default: select first and last
+        if (ips.length >= 2) {
+            srcSelect.selectedIndex = ips.length - 1; // SV01
+            dstSelect.selectedIndex = 0; // RT01's first IP or whatever
+        }
+
+        // Panel toggle
+        const panelToggle = document.getElementById('sim-panel-toggle');
+        const panelBody = document.getElementById('sim-panel-body');
+        panelToggle.addEventListener('click', () => {
+            const panel = document.getElementById('sim-panel');
+            panel.classList.toggle('collapsed');
+        });
+
+        // Run button
+        document.getElementById('sim-run').addEventListener('click', runSimulation);
+
+        // Stop button
+        document.getElementById('sim-stop').addEventListener('click', () => {
+            Traceroute.stop();
+            document.getElementById('sim-results').innerHTML = '<div class="sim-result-msg">シミュレーション停止</div>';
+        });
+    }
+
+    function runSimulation() {
+        const srcIp = document.getElementById('sim-source').value;
+        const dstIp = document.getElementById('sim-dest').value;
+        const protocol = document.getElementById('sim-protocol').value;
+        const port = document.getElementById('sim-port').value;
+
+        if (!srcIp || !dstIp) return;
+        if (srcIp === dstIp) {
+            document.getElementById('sim-results').innerHTML = '<div class="sim-result-msg sim-result-msg--warn">送信元と宛先が同じです</div>';
+            return;
+        }
+
+        // Switch to topology view if not already
+        switchTab('topology');
+
+        // Run trace
+        const result = Traceroute.run(srcIp, dstIp, protocol, port, (traceResult) => {
+            renderSimResults(traceResult, srcIp, dstIp);
+        });
+    }
+
+    function renderSimResults(result, srcIp, dstIp) {
+        const container = document.getElementById('sim-results');
+
+        let statusClass = result.success ? 'sim-result-status--success' : 'sim-result-status--fail';
+        let statusText = result.success ? '✓ 到達成功' : '✕ 到達失敗';
+        if (result.droppedAt) {
+            statusText = '🛡 ACLにより遮断';
+            statusClass = 'sim-result-status--blocked';
+        }
+
+        let html = `<div class="sim-result-status ${statusClass}">${statusText}</div>`;
+        html += `<div class="sim-result-path-label">${srcIp} → ${dstIp}</div>`;
+
+        if (result.error) {
+            html += `<div class="sim-result-msg sim-result-msg--error">${result.error}</div>`;
+        }
+
+        // Hop list
+        html += '<div class="sim-hop-list">';
+        result.hops.forEach((hop, i) => {
+            let hopIcon = '→';
+            let hopClass = 'sim-hop--forward';
+            if (hop.action === 'origin') { hopIcon = '◉'; hopClass = 'sim-hop--origin'; }
+            else if (hop.action === 'destination') { hopIcon = '◎'; hopClass = 'sim-hop--dest'; }
+            else if (hop.action === 'denied') { hopIcon = '✕'; hopClass = 'sim-hop--denied'; }
+            else if (hop.action === 'no-route') { hopIcon = '?'; hopClass = 'sim-hop--noroute'; }
+
+            const clickable = hop.deviceId ? `onclick="App.navigateToTopologyNode('${hop.deviceId}')"` : '';
+            html += `<div class="sim-hop ${hopClass}" ${clickable}>
+                <span class="sim-hop__icon">${hopIcon}</span>
+                <span class="sim-hop__num">${i + 1}</span>
+                <span class="sim-hop__name">${hop.deviceName}</span>
+                <span class="sim-hop__detail">${hop.detail}</span>
+            </div>`;
+        });
+        html += '</div>';
+
+        container.innerHTML = html;
     }
 
     return { init, switchTab, showSidePanel, hideSidePanel, navigateToTopologyNode, navigateToDataView };

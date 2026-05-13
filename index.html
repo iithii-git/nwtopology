@@ -106,6 +106,54 @@
                     </div>
                 </div>
 
+                <!-- Simulation Panel -->
+                <div class="sim-panel" id="sim-panel">
+                    <div class="sim-panel__header">
+                        <div class="sim-panel__title">
+                            <svg viewBox="0 0 24 24" width="16" height="16" style="fill:currentColor;vertical-align:-3px;margin-right:6px"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
+                            トレースルート
+                        </div>
+                        <button class="sim-panel__toggle" id="sim-panel-toggle" title="パネル開閉">
+                            <svg viewBox="0 0 24 24" width="14" height="14" style="fill:currentColor"><path d="M7 10l5 5 5-5z"/></svg>
+                        </button>
+                    </div>
+                    <div class="sim-panel__body" id="sim-panel-body">
+                        <div class="sim-field">
+                            <label class="sim-field__label">送信元 (Source)</label>
+                            <select class="sim-field__select" id="sim-source"></select>
+                        </div>
+                        <div class="sim-field">
+                            <label class="sim-field__label">宛先 (Destination)</label>
+                            <select class="sim-field__select" id="sim-dest"></select>
+                        </div>
+                        <div class="sim-field-row">
+                            <div class="sim-field sim-field--half">
+                                <label class="sim-field__label">プロトコル</label>
+                                <select class="sim-field__select" id="sim-protocol">
+                                    <option value="icmp">ICMP (Ping)</option>
+                                    <option value="tcp">TCP</option>
+                                    <option value="udp">UDP</option>
+                                </select>
+                            </div>
+                            <div class="sim-field sim-field--half">
+                                <label class="sim-field__label">宛先ポート</label>
+                                <input type="text" class="sim-field__input" id="sim-port" value="-" placeholder="ポート番号">
+                            </div>
+                        </div>
+                        <div class="sim-actions">
+                            <button class="sim-btn sim-btn--run" id="sim-run">
+                                <svg viewBox="0 0 24 24" width="14" height="14" style="fill:currentColor;margin-right:4px"><path d="M8 5v14l11-7z"/></svg>
+                                実行
+                            </button>
+                            <button class="sim-btn sim-btn--stop" id="sim-stop">
+                                <svg viewBox="0 0 24 24" width="14" height="14" style="fill:currentColor;margin-right:4px"><path d="M6 6h12v12H6z"/></svg>
+                                停止
+                            </button>
+                        </div>
+                        <div class="sim-results" id="sim-results"></div>
+                    </div>
+                </div>
+
                 <!-- Side Panel -->
                 <div class="side-panel" id="side-panel">
                     <div class="side-panel__header">
@@ -135,7 +183,7 @@
                 <span id="status-info"></span>
             </div>
             <div class="status-bar__right">
-                <span>Phase 2 - L3グループ/ACL</span>
+                <span>Phase 3 - シミュレーション</span>
             </div>
         </footer>
     </div>
@@ -145,6 +193,7 @@
     <script src="data.js"></script>
     <script src="js/utils.js"></script>
     <script src="js/topology.js"></script>
+    <script src="js/traceroute.js"></script>
     <script src="js/dataview.js"></script>
     <script src="js/app.js"></script>
 </body>
